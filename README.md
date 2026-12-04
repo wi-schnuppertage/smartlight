@@ -32,7 +32,8 @@ In diesem Projekt lernst du die Grundlagen der Programmierung mit einem ESP32-Mi
 ## 1. Was brauchst du?
 
 ### Hardware
-- **WI-smartLight Platine mit ESP32-Mikrocontroller und LED Ring** (mit USB-C-Kabel)
+- **WI-smartLight Platine mit ESP32-Mikrocontroller und LED Ring**
+- **USB-A auf USB-C-Kabel** (USB-C auf USB-C Kabel funktionieren nicht)
 
 ### Software
 - **Arduino IDE** (Version 2.3.10 oder aktueller empfohlen / kostenlos verfügbar)
