@@ -24,14 +24,15 @@ echo Lade aktuelles WI-Schnupperprojekt...
 if exist "%TMPX%" rmdir /s /q "%TMPX%"
 mkdir "%TMPX%"
 
-set "URL=https://github.com/%REPO%/archive/refs/%REF%.zip"
+:: Direkt von codeload laden (spart die Weiterleitung von github.com/.../archive/...)
+set "URL=https://codeload.github.com/%REPO%/zip/refs/%REF%"
 set "TRY=1"
 
 :download
 :: Versuch 1: curl mit Retries und ohne harte Zertifikats-Sperrlistenpruefung
 ::             (Cisco-Portal/SSL-Inspection blockiert oft den CRL-Server -> curl-Fehler 35)
 :: Versuch 2: .NET WebClient mit System-Proxy und Windows-Anmeldung
-powershell -NoProfile -Command "$j = Start-Job { Remove-Item $env:ZIP -ErrorAction SilentlyContinue; $e = & curl.exe -fsSL --retry 3 --retry-delay 2 --retry-all-errors --connect-timeout 20 --max-time 180 --ssl-revoke-best-effort -o $env:ZIP $env:URL 2>&1; $c = $LASTEXITCODE; if ($c -eq 0) { 'OK'; return }; ('curl-Fehler ' + $c + ': ' + ($e | ForEach-Object { $_.ToString() } | Select-Object -Last 1)); try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $wc = New-Object Net.WebClient; $wc.Proxy = [Net.WebRequest]::GetSystemWebProxy(); $wc.Proxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials; $wc.DownloadFile($env:URL, $env:ZIP); 'Fallback-Download erfolgreich.'; 'OK' } catch { ('Fallback-Fehler: ' + $_.Exception.Message); 'FAIL' } }; while ($j.State -eq 'Running') { Write-Host -NoNewline '.'; Start-Sleep -Milliseconds 400 }; Write-Host ''; $r = @(Receive-Job $j 2>$null); if ($r.Count -eq 0) { exit 1 }; $r | Select-Object -SkipLast 1 | ForEach-Object { Write-Host $_ }; if ($r[-1] -eq 'OK') { exit 0 } else { exit 1 }"
+powershell -NoProfile -Command "$j = Start-Job { Remove-Item $env:ZIP -ErrorAction SilentlyContinue; $u = $env:URL + '?nocache=' + (Get-Random); $e = & curl.exe -fsSL --retry 3 --retry-delay 2 --retry-all-errors --connect-timeout 20 --max-time 180 --ssl-revoke-best-effort -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' -o $env:ZIP $u 2>&1; $c = $LASTEXITCODE; if ($c -eq 0) { 'OK'; return }; ('curl-Fehler ' + $c + ': ' + ($e | ForEach-Object { $_.ToString() } | Select-Object -Last 1)); try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $wc = New-Object Net.WebClient; $wc.Proxy = [Net.WebRequest]::GetSystemWebProxy(); $wc.Proxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials; $wc.Headers.Add('Cache-Control', 'no-cache'); $wc.Headers.Add('Pragma', 'no-cache'); $wc.DownloadFile(($env:URL + '?nocache=' + (Get-Random)), $env:ZIP); 'Fallback-Download erfolgreich.'; 'OK' } catch { ('Fallback-Fehler: ' + $_.Exception.Message); 'FAIL' } }; while ($j.State -eq 'Running') { Write-Host -NoNewline '.'; Start-Sleep -Milliseconds 400 }; Write-Host ''; $r = @(Receive-Job $j 2>$null); if ($r.Count -eq 0) { exit 1 }; $r | Select-Object -SkipLast 1 | ForEach-Object { Write-Host $_ }; if ($r[-1] -eq 'OK') { exit 0 } else { exit 1 }"
 if not errorlevel 1 goto :unzip
 if not "%TRY%"=="1" goto :offline
 :: Cisco-Portal gibt GitHub teils erst nach einem Browser-Aufruf frei.
@@ -39,7 +40,7 @@ if not "%TRY%"=="1" goto :offline
 :: Ohne Edge: GitHub im Standardbrowser oeffnen.
 set "TRY=2"
 echo Download blockiert. Rufe GitHub im Browser auf und versuche es erneut...
-powershell -NoProfile -Command "$edge = @(${env:ProgramFiles(x86)}, $env:ProgramFiles) | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Microsoft\Edge\Application\msedge.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1; $url = 'https://github.com/' + $env:REPO; if (-not $edge) { Start-Process $url; Start-Sleep -Seconds 8; exit }; $p = Start-Process $edge -ArgumentList '--headless=new','--disable-gpu','--no-first-run',('--user-data-dir=' + $env:TEMP + '\wi-edge'),'--dump-dom',$url -WindowStyle Hidden -RedirectStandardOutput ($env:TEMP + '\wi-edge.html') -RedirectStandardError ($env:TEMP + '\wi-edge.log') -PassThru; if (-not $p.WaitForExit(20000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }"
+powershell -NoProfile -Command "$edge = @(${env:ProgramFiles(x86)}, $env:ProgramFiles) | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Microsoft\Edge\Application\msedge.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1; $url = 'https://github.com/' + $env:REPO + '?nocache=' + (Get-Random); if (-not $edge) { Start-Process $url; Start-Sleep -Seconds 8; exit }; $p = Start-Process $edge -ArgumentList '--headless=new','--disable-gpu','--no-first-run',('--user-data-dir=' + $env:TEMP + '\wi-edge'),'--dump-dom',$url -WindowStyle Hidden -RedirectStandardOutput ($env:TEMP + '\wi-edge.html') -RedirectStandardError ($env:TEMP + '\wi-edge.log') -PassThru; if (-not $p.WaitForExit(20000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }"
 goto :download
 
 :unzip
